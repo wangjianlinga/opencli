@@ -1,0 +1,53 @@
+site: infoq
+name: search
+description: Search InfoQ articles by keyword
+domain: www.infoq.cn
+strategy: public
+browser: true
+
+args:
+  query:
+    positional: true
+    type: str
+    required: true
+    description: Search keyword
+  limit:
+    type: int
+    default: 10
+    description: Number of results
+
+pipeline:
+  - navigate: "https://www.infoq.cn/search/?q=${{ encodeURIComponent(args.query) }}"
+  - wait: 2
+  
+  - evaluate: |
+      (() => {
+        const items = [];
+        const selectors = ['.search-result', '.result-item', '[class*="search-item"]'];
+        let elements = [];
+        for (const sel of selectors) {
+          elements = document.querySelectorAll(sel);
+          if (elements.length > 0) break;
+        }
+        if (elements.length === 0) {
+          elements = document.querySelectorAll('a[href*="/article/"]');
+        }
+        for (const el of elements) {
+          const titleEl = el.querySelector('h3, h2, .title, [class*="title"]') || el;
+          const title = titleEl.textContent?.trim();
+          const linkEl = el.tagName === 'A' ? el : el.querySelector('a');
+          let url = linkEl?.getAttribute('href') || '';
+          if (url && !url.startsWith('http')) url = 'https://www.infoq.cn' + url;
+          if (title && url) items.push({ title, url });
+        }
+        return items;
+      })()
+
+  - map:
+      rank: ${{ index + 1 }}
+      title: ${{ item.title }}
+      url: ${{ item.url }}
+
+  - limit: ${{ args.limit }}
+
+columns: [rank, title, url]
